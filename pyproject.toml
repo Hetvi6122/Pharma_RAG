@@ -14,6 +14,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dense = ["sentence-transformers>=2.7"]
+llm = ["google-genai>=1.0"]
 dev = ["pytest>=8", "ruff>=0.5"]
 
 [project.scripts]

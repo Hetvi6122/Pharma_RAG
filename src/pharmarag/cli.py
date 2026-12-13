@@ -3,6 +3,7 @@
 pharmarag ingest --n 500 --with-eval      # random labels + labels for the eval drugs
 pharmarag search "question" --mode hybrid
 pharmarag eval --k 5                      # Recall@k and MRR for bm25, dense, hybrid
+pharmarag ask "question"                  # cited answer from Gemini over the top chunks
 """
 
 from __future__ import annotations
@@ -51,6 +52,29 @@ def cmd_search(args) -> None:
         print(f"    {c['text'][:300]}...")
 
 
+def cmd_ask(args) -> None:
+    from pharmarag.answer import answer, format_answer, load_env, make_gemini
+
+    load_env()
+    chunks = read_jsonl(CHUNKS)
+    searcher = Searcher(chunks, use_dense=args.mode != "bm25")
+    top = [chunks[i] for i, _ in searcher.search(args.question, args.mode, args.k)]
+    result = answer(args.question, top, make_gemini(args.model))
+    print(format_answer(result))
+
+
+def cmd_models(args) -> None:
+    from google import genai
+
+    from pharmarag.answer import get_api_key, load_env
+
+    load_env()
+    client = genai.Client(api_key=get_api_key())
+    for m in client.models.list():
+        if "generateContent" in (m.supported_actions or []):
+            print(m.name.removeprefix("models/"))
+
+
 def cmd_eval(args) -> None:
     chunks = read_jsonl(CHUNKS)
     questions, missing = answerable(load_questions(QUESTIONS), chunks)
@@ -90,6 +114,16 @@ def main() -> None:
     pe.add_argument("--k", type=int, default=5)
     pe.add_argument("--modes", nargs="+", default=["bm25", "dense", "hybrid"])
     pe.set_defaults(func=cmd_eval)
+
+    pa = sub.add_parser("ask", help="answer a question with citations (needs GEMINI_API_KEY)")
+    pa.add_argument("question")
+    pa.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="dense")
+    pa.add_argument("--k", type=int, default=5)
+    pa.add_argument("--model", default=None, help="Gemini model (default: GEMINI_MODEL or built-in)")
+    pa.set_defaults(func=cmd_ask)
+
+    pm = sub.add_parser("models", help="list Gemini models your key can use")
+    pm.set_defaults(func=cmd_models)
 
     args = p.parse_args()
     args.func(args)
