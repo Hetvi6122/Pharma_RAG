@@ -4,6 +4,7 @@ pharmarag ingest --n 500 --with-eval      # random labels + labels for the eval 
 pharmarag search "question" --mode hybrid
 pharmarag eval --k 5                      # Recall@k and MRR for bm25, dense, hybrid
 pharmarag ask "question"                  # cited answer from Gemini over the top chunks
+pharmarag answer-eval                     # answer quality on answerable + unanswerable Qs
 """
 
 from __future__ import annotations
@@ -75,6 +76,32 @@ def cmd_models(args) -> None:
             print(m.name.removeprefix("models/"))
 
 
+def cmd_answer_eval(args) -> None:
+    import os
+
+    from pharmarag import answer_eval as ae
+    from pharmarag.answer import DEFAULT_MODEL, load_env, make_gemini
+
+    load_env()
+    model = args.model or os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL
+    cache = RESULTS / f"answers_cache_{model}.jsonl"  # one cache per model
+    if args.fresh:
+        cache.unlink(missing_ok=True)
+    chunks = read_jsonl(CHUNKS)
+    searcher = Searcher(chunks, use_dense=True)
+    generate = ae.with_retry(make_gemini(model))
+    qs = load_questions(QUESTIONS)[: args.limit]
+    unq = load_questions(Path("eval/unanswerable.jsonl"))[: args.limit]
+    print(f"Answering {len(qs)} + {len(unq)} questions (~{args.pause:.0f}s apart)...")
+    rows_a = ae.run(searcher, qs, generate, pause=args.pause, cache=cache)
+    rows_u = ae.run(searcher, unq, generate, pause=args.pause, cache=cache)
+    table = ae.to_markdown(ae.summarize(rows_a, rows_u), model)
+    print("\n" + table)
+    RESULTS.mkdir(exist_ok=True)
+    (RESULTS / f"answers_{model}.md").write_text(table + "\n")
+    print(f"\nSaved to {RESULTS}/answers_{model}.md (per-question rows in {cache})")
+
+
 def cmd_eval(args) -> None:
     chunks = read_jsonl(CHUNKS)
     questions, missing = answerable(load_questions(QUESTIONS), chunks)
@@ -121,6 +148,13 @@ def main() -> None:
     pa.add_argument("--k", type=int, default=5)
     pa.add_argument("--model", default=None, help="Gemini model (default: GEMINI_MODEL or built-in)")
     pa.set_defaults(func=cmd_ask)
+
+    pq = sub.add_parser("answer-eval", help="answer quality on the eval sets (calls Gemini)")
+    pq.add_argument("--limit", type=int, default=None, help="only the first N of each set")
+    pq.add_argument("--pause", type=float, default=4.0, help="seconds between API calls")
+    pq.add_argument("--model", default=None)
+    pq.add_argument("--fresh", action="store_true", help="ignore cached answers")
+    pq.set_defaults(func=cmd_answer_eval)
 
     pm = sub.add_parser("models", help="list Gemini models your key can use")
     pm.set_defaults(func=cmd_models)
