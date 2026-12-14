@@ -73,3 +73,17 @@ def test_load_env_reads_keys(tmp_path, monkeypatch):
     load_env(env)
     import os
     assert os.environ["GEMINI_API_KEY"] == "abc123"
+
+
+def test_ask_question_retrieves_then_answers():
+    from pharmarag.answer import ask_question
+
+    class FakeSearcher:
+        chunks = CHUNKS
+
+        def search(self, q, mode, k):
+            assert mode == "rerank" and k == 1
+            return [(0, 1.0)]
+
+    result, top = ask_question("liver?", FakeSearcher(), fake_llm("Liver risk [1]."), k=1)
+    assert top == [CHUNKS[0]] and result["sources"][0]["drug"] == "Tylenol"

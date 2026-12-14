@@ -99,6 +99,13 @@ def answer(question: str, chunks: list[dict], generate: Callable[[str, str], str
     return {"answer": text, "found": True, "sources": sources, "warnings": warnings}
 
 
+def ask_question(question: str, searcher, generate: Callable[[str, str], str],
+                 mode: str = "rerank", k: int = 5) -> tuple[dict, list[dict]]:
+    """Full pipeline: retrieve top-k chunks, then answer from them. Used by the CLI and the app."""
+    top = [searcher.chunks[i] for i, _ in searcher.search(question, mode, k)]
+    return answer(question, top, generate), top
+
+
 def format_answer(result: dict) -> str:
     lines = [result["answer"], ""]
     if result["sources"]:

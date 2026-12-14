@@ -4,37 +4,40 @@ Ask plain-English questions about prescription drugs and get answers grounded in
 
 ![CI](https://github.com/Hetvi6122/Pharma_RAG/actions/workflows/ci.yml/badge.svg)
 
-> **Status: retrieval, cited answers and both evaluations done.** The agent and UI come next.
+> **Status: retrieval with reranking, cited answers and both evaluations done.** The agent and UI come next.
 
 ## Problem
 Drug labels are long, dense documents. Keyword search misses paraphrases ("heart attack" vs "myocardial infarction") and pure semantic search can miss exact drug names. This project combines both and keeps every result tied to a drug and label section so answers can cite their source.
 
 ## Results
+### Retrieval (50 questions, 25 prescription drugs, 8,491 label chunks)
 | Approach | Recall@5 | MRR@5 |
 |---|---|---|
 | BM25 (from scratch) | 0.700 | 0.585 |
-| Dense (MiniLM) | **0.840** | **0.736** |
+| Dense (MiniLM) | 0.840 | 0.736 |
 | Hybrid (RRF, equal weights) | 0.780 | 0.720 |
+| **Dense + cross-encoder rerank** | **0.940** | **0.881** |
+| Hybrid + cross-encoder rerank | 0.920 | 0.872 |
 
-50 questions over 25 prescription drugs, searched against 8,491 label chunks. A hit means a chunk from the right drug and the right label section appears in the top 5. Reproduce with `pharmarag ingest --n 500 --with-eval && pharmarag eval --k 5`.
+A hit means a chunk from the right drug and the right label section appears in the top 5. Reproduce with `pharmarag ingest --n 500 --with-eval && pharmarag eval --k 5 --modes bm25 dense hybrid rerank hybrid-rerank`.
 
-**Finding:** dense retrieval beat BM25 by 14 points of Recall@5. Equal-weight hybrid landed between them: fusing in BM25's weaker rankings pulled some correct dense hits out of the top 5. Next: weighted fusion and a cross-encoder reranker.
+**Findings:** reranking the dense top 20 with a cross-encoder (ms-marco-MiniLM-L-6-v2) raised Recall@5 by 10 points and MRR by 0.145. Adding BM25 candidates did not help, with or without reranking: keyword matches added distractors more often than correct sections.
 
-### Answer quality (`pharmarag ask`, gemini-3.5-flash-lite over dense top-5)
-| Metric | Value |
-|---|---|
-| Answered (of 50 answerable questions) | 0.820 |
-| Answers with valid citations | 1.000 |
-| Answer cites the right drug + label section | 0.760 |
-| ...when retrieval found the right section | 0.905 |
-| Citation precision | 0.878 |
-| Declined unanswerable questions (n=10) | 1.000 |
+### Answer quality (`pharmarag ask`, gemini-3.5-flash-lite, top 5 chunks)
+| Metric | Dense | **Rerank** |
+|---|---|---|
+| Answered (of 50 answerable questions) | 0.820 | **0.980** |
+| Answers with valid citations | 1.000 | 1.000 |
+| Answer cites the right drug + label section | 0.760 | **0.940** |
+| ...when retrieval found the right section | 0.905 | **1.000** |
+| Citation precision | 0.878 | **0.931** |
+| Declined unanswerable questions (n=10) | 1.000 | 1.000 |
 
-Every answer is cited, and the model declined all 10 questions the labels cannot answer (price, insurance, manufacturer). Most misses trace back to retrieval: in 6 of the 9 declined questions, the right section was not in the top 5, so declining was the correct behavior. Reproduce with `pharmarag answer-eval --model gemini-3.5-flash-lite`.
+Better retrieval carried straight through to the answers: with reranking, every question whose right section was retrieved got an answer citing it, and the model still declined all 10 questions the labels cannot answer (price, insurance, manufacturer). Reproduce with `pharmarag answer-eval --model gemini-3.5-flash-lite --mode rerank`.
 
 ## Architecture
 ```
-openFDA label API -> section-aware chunking (200 words, 40 overlap) -> BM25 index + MiniLM embeddings -> Reciprocal Rank Fusion -> top-k cited chunks
+openFDA label API -> section-aware chunking (200 words, 40 overlap) -> MiniLM dense search (top 20) -> cross-encoder rerank (top 5) -> Gemini answer with numbered citations -> citation check -> answer + sources
 ```
 
 ## Tech Stack
@@ -61,6 +64,7 @@ src/pharmarag/
   bm25.py     # BM25 with an inverted index
   dense.py    # MiniLM embeddings + cosine search (cached)
   hybrid.py   # Reciprocal Rank Fusion
+  rerank.py   # cross-encoder reranking of the top 20
   answer.py   # cited answers with Gemini, declines when sources don't cover it
   answer_eval.py # citation validity, relevance, refusal rate
   search.py   # one Searcher used by the CLI and the evaluator

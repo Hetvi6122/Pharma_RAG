@@ -54,13 +54,11 @@ def cmd_search(args) -> None:
 
 
 def cmd_ask(args) -> None:
-    from pharmarag.answer import answer, format_answer, load_env, make_gemini
+    from pharmarag.answer import ask_question, format_answer, load_env, make_gemini
 
     load_env()
-    chunks = read_jsonl(CHUNKS)
-    searcher = Searcher(chunks, use_dense=args.mode != "bm25")
-    top = [chunks[i] for i, _ in searcher.search(args.question, args.mode, args.k)]
-    result = answer(args.question, top, make_gemini(args.model))
+    searcher = Searcher(read_jsonl(CHUNKS), use_dense=args.mode != "bm25")
+    result, _ = ask_question(args.question, searcher, make_gemini(args.model), args.mode, args.k)
     print(format_answer(result))
 
 
@@ -145,7 +143,7 @@ def main() -> None:
 
     pa = sub.add_parser("ask", help="answer a question with citations (needs GEMINI_API_KEY)")
     pa.add_argument("question")
-    pa.add_argument("--mode", choices=MODES, default="dense")
+    pa.add_argument("--mode", choices=MODES, default="rerank")
     pa.add_argument("--k", type=int, default=5)
     pa.add_argument("--model", default=None, help="Gemini model (default: GEMINI_MODEL or built-in)")
     pa.set_defaults(func=cmd_ask)
