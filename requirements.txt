@@ -1,0 +1,4 @@
+# Used by Streamlit Community Cloud. CPU-only PyTorch keeps the install small.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+.[dense,llm,app]

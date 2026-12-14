@@ -9,10 +9,14 @@ venv/
 
 # Secrets: never commit keys
 .env
+.streamlit/secrets.toml
 
-# Generated data (rebuild with `pharmarag ingest`)
+# Generated data (rebuild with `pharmarag ingest`). The corpus and its embeddings
+# are committed so the deployed app and the eval numbers use the exact same data.
 data/*
 !data/.gitkeep
+!data/chunks.jsonl
+!data/emb.npy
 
 # OS / editor
 .DS_Store
