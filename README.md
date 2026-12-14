@@ -4,6 +4,8 @@ Ask plain-English questions about prescription drugs and get answers grounded in
 
 ![CI](https://github.com/Hetvi6122/Pharma_RAG/actions/workflows/ci.yml/badge.svg)
 
+**Live demo:** [pharmarag.streamlit.app](https://pharmarag.streamlit.app/) (free hosting: the first question after a quiet period takes about a minute while the models load)
+
 ![PharmaRAG demo: a question about lisinopril in pregnancy answered with cited FDA label sections](docs/demo.gif)
 
 > **Status: retrieval with reranking, cited answers, both evaluations and a Streamlit app done.** The agent comes next.
