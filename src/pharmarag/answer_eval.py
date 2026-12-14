@@ -97,9 +97,9 @@ def summarize(answerable: list[dict], unanswerable: list[dict]) -> dict:
     }
 
 
-def to_markdown(s: dict, model: str) -> str:
+def to_markdown(s: dict, model: str, mode: str = "dense") -> str:
     return "\n".join([
-        f"Model: {model}. Retrieval: dense top-5.",
+        f"Model: {model}. Retrieval: {mode} top-5.",
         "",
         "| Metric | Value |",
         "|---|---|",

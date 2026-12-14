@@ -15,11 +15,16 @@ def chunk_to_text(c: dict) -> str:
     return f"{c['drug']} {c['generic_name']} {c['section']}: {c['text']}"
 
 
+MODES = ["bm25", "dense", "hybrid", "rerank", "hybrid-rerank"]
+POOL = 20  # candidates per retriever before fusion or reranking
+
+
 class Searcher:
-    def __init__(self, chunks: list[dict], use_dense: bool = True, encoder=None):
+    def __init__(self, chunks: list[dict], use_dense: bool = True, encoder=None, reranker=None):
         self.chunks = chunks
-        texts = [chunk_to_text(c) for c in chunks]
+        self.texts = texts = [chunk_to_text(c) for c in chunks]
         self.bm25 = BM25(texts)
+        self._reranker = reranker  # loaded on first rerank call if not given
         self.dense = None
         if use_dense:
             from pharmarag.dense import DenseIndex, load_encoder
@@ -34,7 +39,21 @@ class Searcher:
             raise ValueError("dense index not built; create Searcher(use_dense=True)")
         if mode == "dense":
             return self.dense.search(query, k=k)
-        pool = max(k * 4, 20)  # candidates per retriever before fusion
-        bm = [i for i, _ in self.bm25.search(query, k=pool)]
+        pool = max(k * 4, POOL)
         de = [i for i, _ in self.dense.search(query, k=pool)]
-        return rrf([bm, de], top_n=k)
+        if mode == "rerank":
+            return self._rerank(query, de, k)
+        bm = [i for i, _ in self.bm25.search(query, k=pool)]
+        if mode == "hybrid":
+            return rrf([bm, de], top_n=k)
+        if mode == "hybrid-rerank":
+            candidates = list(dict.fromkeys(de + bm))  # union, keeps order, no duplicates
+            return self._rerank(query, candidates, k)
+        raise ValueError(f"unknown mode {mode!r}; choose from {MODES}")
+
+    def _rerank(self, query: str, candidates: list[int], k: int) -> list[tuple[int, float]]:
+        from pharmarag.rerank import load_cross_encoder, rerank
+
+        if self._reranker is None:
+            self._reranker = load_cross_encoder()
+        return rerank(query, candidates, self.texts, self._reranker, k)

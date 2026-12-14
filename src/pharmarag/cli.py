@@ -22,7 +22,7 @@ from pharmarag.ingest import (
     read_jsonl,
     write_jsonl,
 )
-from pharmarag.search import Searcher
+from pharmarag.search import MODES, Searcher
 
 CHUNKS = Path("data/chunks.jsonl")
 EMB_CACHE = Path("data/emb.npy")
@@ -84,7 +84,8 @@ def cmd_answer_eval(args) -> None:
 
     load_env()
     model = args.model or os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL
-    cache = RESULTS / f"answers_cache_{model}.jsonl"  # one cache per model
+    tag = model if args.mode == "dense" else f"{model}_{args.mode}"
+    cache = RESULTS / f"answers_cache_{tag}.jsonl"  # one cache per model + retrieval mode
     if args.fresh:
         cache.unlink(missing_ok=True)
     chunks = read_jsonl(CHUNKS)
@@ -93,13 +94,13 @@ def cmd_answer_eval(args) -> None:
     qs = load_questions(QUESTIONS)[: args.limit]
     unq = load_questions(Path("eval/unanswerable.jsonl"))[: args.limit]
     print(f"Answering {len(qs)} + {len(unq)} questions (~{args.pause:.0f}s apart)...")
-    rows_a = ae.run(searcher, qs, generate, pause=args.pause, cache=cache)
-    rows_u = ae.run(searcher, unq, generate, pause=args.pause, cache=cache)
-    table = ae.to_markdown(ae.summarize(rows_a, rows_u), model)
+    rows_a = ae.run(searcher, qs, generate, mode=args.mode, pause=args.pause, cache=cache)
+    rows_u = ae.run(searcher, unq, generate, mode=args.mode, pause=args.pause, cache=cache)
+    table = ae.to_markdown(ae.summarize(rows_a, rows_u), model, args.mode)
     print("\n" + table)
     RESULTS.mkdir(exist_ok=True)
-    (RESULTS / f"answers_{model}.md").write_text(table + "\n")
-    print(f"\nSaved to {RESULTS}/answers_{model}.md (per-question rows in {cache})")
+    (RESULTS / f"answers_{tag}.md").write_text(table + "\n")
+    print(f"\nSaved to {RESULTS}/answers_{tag}.md (per-question rows in {cache})")
 
 
 def cmd_eval(args) -> None:
@@ -133,18 +134,18 @@ def main() -> None:
 
     ps = sub.add_parser("search", help="search the chunks")
     ps.add_argument("query")
-    ps.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="hybrid")
+    ps.add_argument("--mode", choices=MODES, default="hybrid")
     ps.add_argument("--k", type=int, default=5)
     ps.set_defaults(func=cmd_search)
 
     pe = sub.add_parser("eval", help="Recall@k and MRR on eval/questions.jsonl")
     pe.add_argument("--k", type=int, default=5)
-    pe.add_argument("--modes", nargs="+", default=["bm25", "dense", "hybrid"])
+    pe.add_argument("--modes", nargs="+", choices=MODES, default=["bm25", "dense", "hybrid"])
     pe.set_defaults(func=cmd_eval)
 
     pa = sub.add_parser("ask", help="answer a question with citations (needs GEMINI_API_KEY)")
     pa.add_argument("question")
-    pa.add_argument("--mode", choices=["bm25", "dense", "hybrid"], default="dense")
+    pa.add_argument("--mode", choices=MODES, default="dense")
     pa.add_argument("--k", type=int, default=5)
     pa.add_argument("--model", default=None, help="Gemini model (default: GEMINI_MODEL or built-in)")
     pa.set_defaults(func=cmd_ask)
@@ -153,6 +154,7 @@ def main() -> None:
     pq.add_argument("--limit", type=int, default=None, help="only the first N of each set")
     pq.add_argument("--pause", type=float, default=4.0, help="seconds between API calls")
     pq.add_argument("--model", default=None)
+    pq.add_argument("--mode", choices=MODES, default="dense", help="retrieval mode")
     pq.add_argument("--fresh", action="store_true", help="ignore cached answers")
     pq.set_defaults(func=cmd_answer_eval)
 
