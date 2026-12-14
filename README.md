@@ -4,7 +4,9 @@ Ask plain-English questions about prescription drugs and get answers grounded in
 
 ![CI](https://github.com/Hetvi6122/Pharma_RAG/actions/workflows/ci.yml/badge.svg)
 
-> **Status: retrieval with reranking, cited answers and both evaluations done.** The agent and UI come next.
+![PharmaRAG demo: a question about lisinopril in pregnancy answered with cited FDA label sections](docs/demo.gif)
+
+> **Status: retrieval with reranking, cited answers, both evaluations and a Streamlit app done.** The agent comes next.
 
 ## Problem
 Drug labels are long, dense documents. Keyword search misses paraphrases ("heart attack" vs "myocardial infarction") and pure semantic search can miss exact drug names. This project combines both and keeps every result tied to a drug and label section so answers can cite their source.
@@ -41,7 +43,7 @@ openFDA label API -> section-aware chunking (200 words, 40 overlap) -> MiniLM de
 ```
 
 ## Tech Stack
-Python · NumPy · sentence-transformers (MiniLM) · Gemini API · BM25 from scratch · pytest · ruff · GitHub Actions
+Python · NumPy · sentence-transformers (MiniLM) · Gemini API · Streamlit · BM25 from scratch · pytest · ruff · GitHub Actions
 
 ## Quickstart
 ```bash
@@ -51,6 +53,7 @@ pharmarag ingest --n 500
 pharmarag search "Can acetaminophen cause liver damage?" --mode hybrid
 pip install -e ".[llm]"    # then add GEMINI_API_KEY to .env
 pharmarag ask "Can acetaminophen cause liver damage?"
+pip install -e ".[app]" && streamlit run streamlit_app.py   # web app at localhost:8501
 ```
 Use `--mode bm25` to skip the embedding model. Copy `.env.example` to `.env` for keys. Keys are never committed.
 
